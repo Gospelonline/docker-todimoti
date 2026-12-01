@@ -108,6 +108,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ramal_redirect();
         }
 
+        if ($acao === 'excluir_grupo') {
+            $filial = trim((string)($_POST['filial'] ?? ''));
+            if ($filial === '') {
+                throw new RuntimeException('Filial inválida para exclusão.');
+            }
+
+            $stmt = $con->prepare('DELETE FROM ramais_pr WHERE filial=?');
+            $stmt->bind_param('s', $filial);
+            $stmt->execute();
+            $removidos = $stmt->affected_rows;
+            $stmt->close();
+
+            $_SESSION['ramais_flash'] = [
+                'tipo'=>'success',
+                'texto'=>'Filial ' . $filial . ' excluída com todos os ' . max(0, $removidos) . ' ramal(is) do grupo.'
+            ];
+            ramal_redirect();
+        }
+
         if ($acao === 'excluir') {
             $id = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
             if (!$id || $id < 1) {
@@ -270,6 +289,8 @@ unset($_SESSION['ramais_flash']);
         .rede-table .ramal-inline-save { display: none; background: #198754; color: #fff; }
         .rede-table tr.is-editing .ramal-inline-save { display: inline-block; }
         .rede-table .ramal-inline-form { display: none; }
+        .rede-table .ramal-group-delete-form { display:inline-block; margin:0; }
+        .rede-table .ramal-group-delete-form button { white-space:nowrap; }
         .rede-table .ramal-group-save[hidden] { display:none !important; }
         .rede-table .ramal-group-input { display:none; width:100%; min-width:110px; box-sizing:border-box; padding:5px 6px; border:1px solid #198754; border-radius:4px; background:#383838; color:#fff; font:inherit; }
         body.light .rede-table .ramal-group-input { background:#fff; color:#212529; }
@@ -460,6 +481,15 @@ unset($_SESSION['ramais_flash']);
                                     <?php endif; ?>
                                     <button type="button" class="rede-btn rede-muted ramal-group-toggle"
                                             onclick="ramalToggleGroup(this)">Filial</button>
+                                    <?php if ($indiceGrupo === 0): ?>
+                                    <form method="post" class="ramal-group-delete-form"
+                                          onsubmit="return confirm('ATENÇÃO: deseja excluir a filial <?= ramal_h($filialGrupo) ?> e TODOS os <?= $totalGrupo ?> ramais/departamentos vinculados? Esta ação não poderá ser desfeita.');">
+                                        <input type="hidden" name="csrf_token" value="<?= ramal_h($csrf) ?>">
+                                        <input type="hidden" name="acao" value="excluir_grupo">
+                                        <input type="hidden" name="filial" value="<?= ramal_h($filialGrupo) ?>">
+                                        <button type="submit" class="rede-btn rede-danger">Excluir filial</button>
+                                    </form>
+                                    <?php endif; ?>
                                     <?php if ($indiceGrupo === 0): ?>
                                     <button type="submit" form="<?= ramal_h($formGrupo) ?>"
                                             class="rede-btn ramal-group-save" hidden>Salvar filial</button>
