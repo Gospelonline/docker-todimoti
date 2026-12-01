@@ -27,10 +27,12 @@ if [[ ! -f "$PROJECT_DIR/docker-compose.yml" && ! -f "$PROJECT_DIR/compose.yml" 
   exit 1
 fi
 
-if ! docker compose config --services | grep -Fxq "$DB_SERVICE"; then
+SERVICES="$(docker compose config --services)"
+
+if ! grep -Fx "$DB_SERVICE" <<< "$SERVICES" >/dev/null; then
   echo "ERRO: serviço '$DB_SERVICE' não encontrado no Docker Compose."
   echo "Serviços disponíveis:"
-  docker compose config --services
+  printf '%s\\n' "$SERVICES"
   exit 1
 fi
 
@@ -156,8 +158,13 @@ create_backup() {
 
 list_backups() {
   echo "===== BACKUPS DISPONÍVEIS ====="
-  local files=() f
-  while IFS= read -r -d '' f; do files+=("$f"); done < <(
+
+  local files=() f nome data tipo tamanho
+  local tabela
+
+  while IFS= read -r -d '' f; do
+    files+=("$f")
+  done < <(
     find "$BACKUP_DIR" -maxdepth 1 -type f \
       \( -name 'todimoti_*.sql.gz' -o -name 'todimoti_*.sql' \) -print0 | sort -z
   )
@@ -167,13 +174,115 @@ list_backups() {
     return 0
   fi
 
-  local i=1 tipo
+  tabela="$(printf 'Nº\tARQUIVO\tDATA\tTIPO\tTAMANHO\n')"
+
+  local i=1 data_iso
   for f in "${files[@]}"; do
-    if [[ "$f" == *.sql.gz ]]; then tipo="compactado"; else tipo="sem compactação"; fi
-    printf "%2d) %s [%s] (%s)\n" "$i" "$(basename "$f")" "$tipo" "$(du -h -- "$f" | cut -f1)"
+    nome="$(basename "$f")"
+
+    if [[ "$nome" == *.sql.gz ]]; then
+      tipo="compactado"
+    else
+      tipo="sem compactação"
+    fi
+
+    if [[ "$nome" =~ ^todimoti_([0-9]{8})_([0-9]{6})\.sql(\.gz)?$ ]]; then
+      data_iso="${BASH_REMATCH[1]} ${BASH_REMATCH[2]}"
+      data="$(date -d \
+        "${data_iso:0:4}-${data_iso:4:2}-${data_iso:6:2} ${data_iso:9:2}:${data_iso:11:2}:${data_iso:13:2}" \
+        '+%d/%m/%Y %H:%M:%S' 2>/dev/null || echo "Data inválida")"
+    else
+      data="Desconhecida"
+    fi
+
+    tamanho="$(du -h -- "$f" | cut -f1)"
+    tabela+=$'\n'"$i)"$'\t'"$nome"$'\t'"$data"$'\t'"$tipo"$'\t'"$tamanho"
     ((i+=1))
   done
-  printf "\nTotal: %d backup(s)\n" "${#files[@]}"
+
+  if command -v column >/dev/null 2>&1; then
+    printf '%s\n' "$tabela" | column -t -s $'\t'
+  else
+    printf '%s\n' "$tabela"
+  fi
+
+  printf '\nTotal: %d backup(s)\n' "${#files[@]}"
+}
+
+delete_backup() {
+  local files=() f choice selected confirm
+  local tabela
+
+  while IFS= read -r -d '' f; do
+    files+=("$f")
+  done < <(
+    find "$BACKUP_DIR" -maxdepth 1 -type f \
+      \( -name 'todimoti_*.sql.gz' -o -name 'todimoti_*.sql' \) -print0 | sort -zr
+  )
+
+  if (( ${#files[@]} == 0 )); then
+    echo "Nenhum backup disponível para exclusão."
+    return 0
+  fi
+
+  echo "===== EXCLUIR BACKUP ====="
+  tabela="$(printf 'Nº\tARQUIVO\tDATA\tTAMANHO\n')"
+
+  local i=1 nome data tamanho data_iso
+  for f in "${files[@]}"; do
+    nome="$(basename "$f")"
+    tamanho="$(du -h -- "$f" | cut -f1)"
+
+    if [[ "$nome" =~ ^todimoti_([0-9]{8})_([0-9]{6})\.sql(\.gz)?$ ]]; then
+      data_iso="${BASH_REMATCH[1]} ${BASH_REMATCH[2]}"
+      data="$(date -d \
+        "${data_iso:0:4}-${data_iso:4:2}-${data_iso:6:2} ${data_iso:9:2}:${data_iso:11:2}:${data_iso:13:2}" \
+        '+%d/%m/%Y %H:%M:%S' 2>/dev/null || echo "Data inválida")"
+    else
+      data="Desconhecida"
+    fi
+
+    tabela+=$'\n'"$i)"$'\t'"$nome"$'\t'"$data"$'\t'"$tamanho"
+    ((i+=1))
+  done
+
+  if command -v column >/dev/null 2>&1; then
+    printf '%s\n' "$tabela" | column -t -s $'\t'
+  else
+    printf '%s\n' "$tabela"
+  fi
+
+  echo
+  read -r -p "Número do backup que deseja excluir (0 para cancelar): " choice
+
+  if [[ "$choice" == "0" ]]; then
+    echo "Exclusão cancelada."
+    return 0
+  fi
+
+  if [[ ! "$choice" =~ ^[0-9]+$ ]] || (( choice < 1 || choice > ${#files[@]} )); then
+    echo "Seleção inválida."
+    return 1
+  fi
+
+  selected="${files[$((choice-1))]}"
+  nome="$(basename "$selected")"
+
+  echo
+  echo "Backup selecionado: $nome"
+  read -r -p "Digite o nome EXATO do arquivo para confirmar a exclusão: " confirm
+
+  if [[ "$confirm" != "$nome" ]]; then
+    echo "Confirmação diferente. Backup preservado."
+    return 1
+  fi
+
+  if rm -- "$selected"; then
+    echo "Backup excluído com sucesso: $nome"
+  else
+    echo "ERRO: não foi possível excluir o backup."
+    return 1
+  fi
 }
 
 restore_backup() {
@@ -255,6 +364,7 @@ while true; do
   2) Gerar backup SEM COMPACTAÇÃO (.sql)
   3) Listar backups disponíveis
   4) Restaurar um backup
+  5) Excluir um backup
   0) Sair
 
 MENU
@@ -265,6 +375,7 @@ MENU
     2) create_backup plain || true; pause ;;
     3) list_backups; pause ;;
     4) restore_backup || true; pause ;;
+    5) delete_backup || true; pause ;;
     0) echo "Encerrado."; exit 0 ;;
     *) echo "Opção inválida."; pause ;;
   esac

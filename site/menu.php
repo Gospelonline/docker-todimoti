@@ -141,7 +141,9 @@ require_once "lib/permissoes.php";
 	<ul class="submenu">				
 					<li><a href="rede_apc.php"> 🔹 <span class="texto">Rede Apucarana</a></li> 	
 					<li><a href="rede_arp.php"> 🔹 <span class="texto">Rede Arapongas</a></li>	
+					<!--
 					<li><a href="rede_cmb.php"> 🔹 <span class="texto">Rede Cambé</a></li> 
+					-->
 					<li><a href="rede_cdpr.php"> 🔹 <span class="texto">Rede CDPR</a></li> 	
 					<li><a href="rede_cc.php"> 🔹 <span class="texto">Rede Cinco Conjuntos</a></li> 										
 					<li><a href="rede_lnd.php"> 🔹 <span class="texto">Rede Tiradentes</a></li> 					
