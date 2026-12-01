@@ -275,8 +275,15 @@ unset($_SESSION['ramais_flash']);
         body.light .rede-table .ramal-group-input { background:#fff; color:#212529; }
         .rede-table tr.group-editing .ramal-group-view { display:none; }
         .rede-table tr.group-editing .ramal-group-input { display:inline-block; }
-        .rede-table td.ramal-group-cell { vertical-align:middle; font-weight:600; background:rgba(255,140,0,.08); }
-        .rede-table tr.group-editing td.ramal-group-cell { background:rgba(25,135,84,.16); }
+        /* Alternância visual por grupo de filial */
+        .rede-table tr.ramal-grupo-par > td { background-color:#292929 !important; }
+        .rede-table tr.ramal-grupo-impar > td { background-color:#3a3a3a !important; }
+        body.light .rede-table tr.ramal-grupo-par > td { background-color:#f1f1f1 !important; }
+        body.light .rede-table tr.ramal-grupo-impar > td { background-color:#dedede !important; }
+        .rede-table td.ramal-group-cell { vertical-align:middle; font-weight:700; }
+        .rede-table tr.group-editing td.ramal-group-cell { background-color:rgba(25,135,84,.28) !important; }
+        .rede-table tr.ramal-grupo-par:hover > td,
+        .rede-table tr.ramal-grupo-impar:hover > td { filter:brightness(1.12); }
 
     </style>
 
@@ -390,7 +397,10 @@ unset($_SESSION['ramais_flash']);
                         }
                         $gruposFiliais[$chave]['itens'][] = $registro;
                     }
+                    $contadorFiliais = 0;
                     foreach ($gruposFiliais as $filialGrupo => $grupo):
+                        $classeGrupo = ($contadorFiliais % 2 === 0) ? 'ramal-grupo-par' : 'ramal-grupo-impar';
+                        $contadorFiliais++;
                         $totalGrupo = count($grupo['itens']);
                         $idGrupo = 'ramal-grupo-' . substr(hash('sha256', $filialGrupo), 0, 12);
                         $formGrupo = $idGrupo . '-form';
@@ -398,7 +408,7 @@ unset($_SESSION['ramais_flash']);
                             $idLinha = (int)$item['id'];
                             $formLinha = 'ramal-edit-' . $idLinha;
                     ?>
-                        <tr class="ramal-row">
+                        <tr class="ramal-row <?= $classeGrupo ?>">
                             <?php if ($indiceGrupo === 0): ?>
                             <td rowspan="<?= $totalGrupo ?>" class="ramal-group-cell">
                                 <span class="ramal-group-view"><?= ramal_h($filialGrupo) ?></span>
